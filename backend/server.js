@@ -1,20 +1,16 @@
-const express = require('express');
-const cors = require('cors');
+const app = require('./src/app');
+const config = require('./src/config');
+const { sequelize } = require('./src/models');
+const seed = require('./src/seed');
 
-const app = express();
+async function start() {
+    await sequelize.authenticate();
+    await sequelize.sync(); // creates missing tables only; use migrations before changing columns
+    if (config.seedDemo) await seed();
+    app.listen(config.port, '0.0.0.0', () => console.log(`Server running on port ${config.port}`));
+}
 
-app.use(cors());
-app.use(express.json());
-
-app.get('/api', (req, res) => {
-    res.json({
-        success: true,
-        message: 'Node.js backend is working!'
-    });
-});
-
-const PORT = process.env.PORT || 5000;
-
-app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server running on port ${PORT}`);
+start().catch((err) => {
+    console.error('Startup failed:', err);
+    process.exit(1);
 });

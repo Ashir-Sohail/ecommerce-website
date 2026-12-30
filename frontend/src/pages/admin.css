@@ -1,0 +1,46 @@
+/* Tailwind for the admin (shadcn components). No global reset, so the shop is not affected. */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@import 'tw-animate-css';
+@source './Admin.jsx';
+@source '../components/shadcn';
+
+@custom-variant dark (&:is([data-theme='dark'] *));
+
+/* shadcn colour names mapped to the store theme, so light and dark both follow it. */
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--pine);
+  --color-primary-foreground: var(--on-pine);
+  --color-secondary: var(--tint);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--tint);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--tint);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--danger);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--brass);
+  --color-sidebar: var(--surface);
+  --color-sidebar-foreground: var(--ink);
+  --color-sidebar-primary: var(--pine);
+  --color-sidebar-primary-foreground: var(--on-pine);
+  --color-sidebar-accent: var(--tint);
+  --color-sidebar-accent-foreground: var(--ink);
+  --color-sidebar-border: var(--line);
+  --color-sidebar-ring: var(--brass);
+}
+
+/* The reset shadcn expects, only while the dashboard is on screen (its drawer renders in body). */
+@layer base {
+  body:has(.admin) *, body:has(.admin) ::before, body:has(.admin) ::after { margin: 0; padding: 0; border: 0 solid var(--line); }
+  body:has(.admin) button { background: transparent; }
+  body:has(.admin) a { text-decoration: none; }
+}

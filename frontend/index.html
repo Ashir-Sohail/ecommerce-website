@@ -2,9 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <meta name="description" content="Ceramics, lighting, linen and wood for a calmer home." />
+    <meta name="theme-color" content="#1d3a30" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Celadon</title>
+    <script>
+      try { document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); document.documentElement.dataset.color = localStorage.getItem('color') || 'pine' } catch { /* storage blocked */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>
