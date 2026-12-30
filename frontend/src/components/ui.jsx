@@ -1,7 +1,13 @@
 import { Link } from 'react-router-dom'
 import { money } from '../config'
 
-export const Loading = () => <p className="state" role="status">Loading…</p>
+export const Loading = () => (
+  <div className="loading-state state" role="status" aria-live="polite">
+    <span className="loading-emblem" aria-hidden="true"><span>C</span></span>
+    <span className="loading-caption" aria-hidden="true">Preparing your space</span>
+    <span className="sr">Loading…</span>
+  </div>
+)
 export const ErrorNote = ({ children }) => (children ? <p className="error" role="alert">{children}</p> : null)
 
 export function Empty({ title, action, to = '/shop', children }) {

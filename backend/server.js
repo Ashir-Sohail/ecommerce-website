@@ -1,11 +1,13 @@
 const app = require('./src/app');
 const config = require('./src/config');
 const { sequelize } = require('./src/models');
+const migrate = require('./src/migrate');
 const seed = require('./src/seed');
 
 async function start() {
     await sequelize.authenticate();
-    await sequelize.sync(); // creates missing tables only; use migrations before changing columns
+    await sequelize.sync();
+    await migrate();
     if (config.seedDemo) await seed();
     app.listen(config.port, '0.0.0.0', () => console.log(`Server running on port ${config.port}`));
 }

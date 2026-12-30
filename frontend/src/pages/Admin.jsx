@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { ErrorNote, Loading } from '../components/ui'
-import { LayoutDashboard, LogOut, Package, ShoppingBag, Store, Tags } from 'lucide-react'
+import { AlertTriangle, LayoutDashboard, LogOut, MessageSquare, Package, ShoppingBag, Store, Tags, UserRound } from 'lucide-react'
 import { Badge } from '../components/shadcn/badge'
 import { Button } from '../components/shadcn/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/shadcn/card'
@@ -90,7 +90,20 @@ const STATUS_STYLES = {
 const Status = ({ value }) => <Badge variant="outline" className={`capitalize ${STATUS_STYLES[value]}`}>{value}</Badge>
 const Field = ({ label, className = '', children }) => <label className={`flex flex-col gap-1.5 text-sm font-medium ${className}`}>{label}{children}</label>
 const TEXTAREA = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring'
-const Nothing = ({ children }) => <p className="py-10 text-center text-muted-foreground">{children}</p>
+const Nothing = ({ children }) => (
+  <div className="admin-empty">
+    <svg className="admin-empty-art" viewBox="0 0 160 112" role="img" aria-label="An empty collection tray">
+      <ellipse cx="80" cy="98" rx="52" ry="7" fill="var(--tint)" />
+      <circle cx="80" cy="49" r="39" fill="var(--tint)" />
+      <rect x="55" y="39" width="50" height="39" rx="5" fill="var(--surface)" stroke="var(--line)" strokeWidth="1.5" />
+      <path d="M66 51h28M66 60h20" stroke="var(--muted)" strokeWidth="2" strokeLinecap="round" opacity=".55" />
+      <path d="m104 24 2.5 5.5 5.5 2.5-5.5 2.5-2.5 5.5-2.5-5.5-5.5-2.5 5.5-2.5z" fill="var(--brass)" />
+      <circle cx="48" cy="30" r="2" fill="var(--brass)" opacity=".65" />
+      <circle cx="115" cy="68" r="2.5" fill="var(--pine)" opacity=".35" />
+    </svg>
+    <p className="admin-empty-message">{children}</p>
+  </div>
+)
 
 function Pager({ page, pages, onChange }) {
   if (!pages || pages <= 1) return null
@@ -100,6 +113,35 @@ function Pager({ page, pages, onChange }) {
       <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</Button>
       <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => onChange(page + 1)}>Next</Button>
     </nav>
+  )
+}
+
+function ConfirmDeleteDialog({ item, kind, pending, error, onCancel, onConfirm }) {
+  const dialogRef = useRef(null)
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (item && !dialog.open) dialog.showModal()
+    else if (!item && dialog.open) dialog.close()
+  }, [item])
+
+  return (
+    <dialog ref={dialogRef} className="admin-confirm-dialog" aria-labelledby="delete-dialog-title" onCancel={(event) => { event.preventDefault(); onCancel() }} onClick={(event) => { if (event.target === event.currentTarget) onCancel() }}>
+      {item && (
+        <div className="flex flex-col gap-4">
+          <div className="grid size-12 place-items-center rounded-full bg-destructive/10 text-destructive"><AlertTriangle size={23} /></div>
+          <div className="flex flex-col gap-2">
+            <h2 id="delete-dialog-title" className="text-xl font-semibold">Delete {kind === 'products' ? 'product' : 'category'}?</h2>
+            <p className="text-sm text-muted-foreground">“{item.name}” will be permanently removed. This action cannot be undone.</p>
+            <ErrorNote>{error}</ErrorNote>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>Keep it</Button>
+            <Button type="button" variant="destructive" disabled={pending} onClick={onConfirm}>{pending ? 'Deleting…' : 'Delete'}</Button>
+          </div>
+        </div>
+      )}
+    </dialog>
   )
 }
 
@@ -119,7 +161,7 @@ function Orders({ call, onChange }) {
       <ErrorNote>{error}</ErrorNote>
       <Card className="py-2">
         <CardContent className="px-2">
-          {!data ? <Loading /> : !data.items.length ? <Nothing>No orders here yet.</Nothing> : (
+          {!data ? <Loading /> : !data.items.length ? <Nothing>{filter.status ? 'No orders match this filter.' : 'No orders here yet.'}</Nothing> : (
             <Table>
               <TableHeader>
                 <TableRow><TableHead>Order</TableHead><TableHead>Customer</TableHead><TableHead>Items</TableHead><TableHead>Total</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow>
@@ -154,6 +196,35 @@ function Orders({ call, onChange }) {
   )
 }
 
+function Messages({ call }) {
+  const { data, error } = useAdmin('/admin/messages', call)
+  return (
+    <>
+      <div>
+        <h2 className="text-lg font-semibold">Contact messages</h2>
+        <p className="text-sm text-muted-foreground">Messages sent from the storefront contact form.</p>
+      </div>
+      <ErrorNote>{error}</ErrorNote>
+      {!data ? <Loading /> : !data.length ? <Card><CardContent><Nothing>No contact messages yet.</Nothing></CardContent></Card> : (
+        <div className="grid gap-4">
+          {data.map((message) => (
+            <Card key={message.id}>
+              <CardHeader className="flex-row items-start justify-between gap-4">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <CardTitle className="text-base">{message.name}</CardTitle>
+                  <CardDescription className="break-all"><a className="text-primary underline-offset-4 hover:underline" href={`mailto:${message.email}`}>{message.email}</a></CardDescription>
+                </div>
+                <time className="shrink-0 text-right text-xs text-muted-foreground" dateTime={message.createdAt}>{new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(message.createdAt))}</time>
+              </CardHeader>
+              <CardContent><p className="whitespace-pre-wrap break-words text-sm leading-6">{message.message}</p></CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
 function ImageField({ value, onChange, call }) {
   const [error, setError] = useState('')
   async function upload(event) {
@@ -173,13 +244,15 @@ function ImageField({ value, onChange, call }) {
   )
 }
 
-const BLANK_PRODUCT = { name: '', description: '', price: '', compareAtPrice: '', stock: 0, categoryId: '', image: '', featured: false, active: true }
+const BLANK_PRODUCT = { name: '', slug: '', metaTitle: '', metaDescription: '', description: '', price: '', compareAtPrice: '', stock: 0, categoryId: '', image: '', featured: false, active: true }
 const BLANK_CATEGORY = { name: '', description: '', image: '' }
 
 function Editor({ kind, call, categories, onChange }) {
   const isProduct = kind === 'products'
   const { data, error, run } = useAdmin(isProduct ? '/admin/products' : '/categories', call)
   const [form, setForm] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
 
   async function save(event) {
@@ -190,15 +263,18 @@ function Editor({ kind, call, categories, onChange }) {
     const ok = await run(() => call(`/admin/${kind}${form.id ? `/${form.id}` : ''}`, { method: form.id ? 'PUT' : 'POST', body }))
     if (ok) { setForm(null); onChange() }
   }
-  async function remove(row) {
-    if (!window.confirm(`Delete ${row.name}? This cannot be undone.`)) return
-    if (await run(() => call(`/admin/${kind}/${row.id}`, { method: 'DELETE' }))) onChange()
+  async function remove() {
+    if (!deleteTarget || deleting) return
+    setDeleting(true)
+    const ok = await run(() => call(`/admin/${kind}/${deleteTarget.id}`, { method: 'DELETE' }))
+    setDeleting(false)
+    if (ok) { setDeleteTarget(null); onChange() }
   }
   const edit = (row) => setForm(Object.fromEntries(Object.keys(isProduct ? BLANK_PRODUCT : BLANK_CATEGORY).concat('id').map((k) => [k, row[k] ?? ''])))
 
   if (form) {
     return (
-      <Card className="max-w-2xl">
+      <Card className="w-full">
         <CardHeader><CardTitle>{form.id ? 'Edit' : 'New'} {isProduct ? 'product' : 'category'}</CardTitle></CardHeader>
         <CardContent>
           <form className="flex flex-col gap-4" onSubmit={save}>
@@ -206,6 +282,15 @@ function Editor({ kind, call, categories, onChange }) {
             <Field label="Description"><textarea className={TEXTAREA} rows="4" value={form.description} onChange={set('description')} required={isProduct} maxLength={isProduct ? 3000 : 300} /></Field>
             {isProduct && (
               <>
+                <div className="flex flex-col gap-4 rounded-xl border border-border bg-muted/30 p-4">
+                  <div>
+                    <h3 className="font-semibold">Search engine preview</h3>
+                    <p className="text-sm text-muted-foreground">Customize how this product appears in search results.</p>
+                  </div>
+                  <Field label="URL slug"><Input value={form.slug} onChange={set('slug')} placeholder="Auto-generated from product name" maxLength={90} /><span className="text-xs text-muted-foreground">Leave blank to generate it from the product name.</span></Field>
+                  <Field label="SEO title"><Input value={form.metaTitle} onChange={set('metaTitle')} placeholder={form.name || 'Product name'} maxLength={70} /><span className="text-xs text-muted-foreground">Up to 70 characters.</span></Field>
+                  <Field label="Meta description"><textarea className={TEXTAREA} rows="3" value={form.metaDescription} onChange={set('metaDescription')} placeholder={form.description || 'A short description for search results.'} maxLength={160} /><span className="text-xs text-muted-foreground">Up to 160 characters.</span></Field>
+                </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Price (PKR)"><Input type="number" min="1" step="1" value={form.price} onChange={set('price')} required /></Field>
                   <Field label="Original price, if on sale"><Input type="number" min="1" step="1" value={form.compareAtPrice ?? ''} onChange={set('compareAtPrice')} /></Field>
@@ -239,7 +324,7 @@ function Editor({ kind, call, categories, onChange }) {
       <ErrorNote>{error}</ErrorNote>
       <Card className="py-2">
         <CardContent className="px-2">
-          {!data ? <Loading /> : (
+          {!data ? <Loading /> : !data.length ? <Nothing>No {isProduct ? 'products' : 'categories'} found yet.</Nothing> : (
             <Table>
               <TableHeader>
                 <TableRow><TableHead>Name</TableHead>{isProduct && <><TableHead>Price</TableHead><TableHead>Stock</TableHead><TableHead>Visible</TableHead></>}<TableHead className="text-right">Actions</TableHead></TableRow>
@@ -251,7 +336,7 @@ function Editor({ kind, call, categories, onChange }) {
                     {isProduct && <><TableCell>{money(row.price)}</TableCell><TableCell className={row.stock <= 3 ? 'font-bold text-destructive' : ''}>{row.stock}</TableCell><TableCell>{row.active ? 'Yes' : 'No'}</TableCell></>}
                     <TableCell className="text-right">
                       <Button variant="ghost" size="sm" onClick={() => edit(row)}>Edit</Button>
-                      <Button variant="ghost" size="sm" className="text-destructive" onClick={() => remove(row)}>Delete</Button>
+                      <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setDeleteTarget(row)}>Delete</Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -260,6 +345,7 @@ function Editor({ kind, call, categories, onChange }) {
           )}
         </CardContent>
       </Card>
+      <ConfirmDeleteDialog item={deleteTarget} kind={kind} pending={deleting} error={error} onCancel={() => setDeleteTarget(null)} onConfirm={remove} />
     </>
   )
 }
@@ -302,8 +388,10 @@ function Overview({ stats, call }) {
 const SECTIONS = [
   ['overview', 'Overview', LayoutDashboard],
   ['orders', 'Orders', ShoppingBag],
+  ['messages', 'Messages', MessageSquare],
   ['products', 'Products', Package],
   ['categories', 'Categories', Tags],
+  ['profile', 'Admin profile', UserRound],
 ]
 
 function ColorPicker({ call }) {
@@ -335,6 +423,60 @@ function ColorPicker({ call }) {
       <p className="px-2 text-xs text-muted-foreground">Changes the shop for all visitors.</p>
       <ErrorNote>{error}</ErrorNote>
     </SidebarGroup>
+  )
+}
+
+function Profile({ call }) {
+  const { data, error, run } = useAdmin('/admin/profile', call)
+  const [username, setUsername] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [validationError, setValidationError] = useState('')
+
+  useEffect(() => { if (data) setUsername(data.username) }, [data])
+
+  async function save(event) {
+    event.preventDefault()
+    setValidationError('')
+    setSaved(false)
+    if (newPassword && newPassword !== confirmPassword) {
+      setValidationError('New passwords do not match.')
+      return
+    }
+    const ok = await run(() => call('/admin/profile', {
+      method: 'PUT',
+      body: { username: username.trim(), currentPassword, newPassword },
+    }))
+    if (ok) {
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setSaved(true)
+    }
+  }
+
+  return (
+    <Card className="max-w-xl">
+      <CardHeader>
+        <CardTitle>Admin profile</CardTitle>
+        <CardDescription>Update the sign-in username or password for this store.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {!data ? <><Loading /><ErrorNote>{error}</ErrorNote></> : (
+          <form className="flex flex-col gap-4" onSubmit={save}>
+            <Field label="Username"><Input value={username} onChange={(e) => { setUsername(e.target.value); setSaved(false) }} required minLength={2} maxLength={80} autoComplete="username" /></Field>
+            <Field label="Current password"><Input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required autoComplete="current-password" /></Field>
+            <Field label="New password (leave blank to keep current)"><Input type="password" value={newPassword} onChange={(e) => { setNewPassword(e.target.value); setSaved(false) }} minLength={8} maxLength={128} autoComplete="new-password" /></Field>
+            <Field label="Confirm new password"><Input type="password" value={confirmPassword} onChange={(e) => { setConfirmPassword(e.target.value); setSaved(false) }} minLength={8} maxLength={128} autoComplete="new-password" /></Field>
+            <ErrorNote>{validationError || error}</ErrorNote>
+            {saved && <p className="text-sm text-muted-foreground" role="status">Profile updated successfully.</p>}
+            <Button type="submit" className="self-start" disabled={!currentPassword}>Save profile</Button>
+          </form>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -395,7 +537,9 @@ function Dashboard({ call, signOut }) {
             <ErrorNote>{stats.error}</ErrorNote>
             {section === 'overview' && <Overview stats={stats.data} call={call} />}
             {section === 'orders' && <Orders call={call} onChange={reload} />}
+            {section === 'messages' && <Messages call={call} />}
             {(section === 'products' || section === 'categories') && <Editor kind={section} call={call} categories={categories.data || []} onChange={reload} />}
+            {section === 'profile' && <Profile call={call} />}
           </div>
         </SidebarInset>
       </SidebarProvider>

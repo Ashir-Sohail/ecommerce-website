@@ -6,6 +6,12 @@
 @source './Admin.jsx';
 @source '../components/shadcn';
 
+.admin-confirm-dialog { width: min(100% - 2rem, 28rem); max-width: none; margin: auto; padding: 1.5rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); color: var(--ink); box-shadow: 0 24px 80px rgb(0 0 0 / .2); }
+.admin-confirm-dialog::backdrop { background: rgb(15 25 22 / .48); backdrop-filter: blur(3px); }
+.admin-empty { display: grid; min-height: 9rem; justify-items: center; align-content: center; gap: .2rem; padding: 1.25rem 1rem; text-align: center; }
+.admin-empty-art { width: 7.5rem; height: 5.5rem; margin-bottom: .5rem; overflow: visible; }
+.admin-empty-message { color: var(--muted); font-size: .95rem; }
+
 @custom-variant dark (&:is([data-theme='dark'] *));
 
 /* shadcn colour names mapped to the store theme, so light and dark both follow it. */

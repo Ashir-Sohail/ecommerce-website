@@ -22,6 +22,8 @@ const Category = sequelize.define('category', {
 const Product = sequelize.define('product', {
     name: { type: DataTypes.STRING(120), allowNull: false },
     slug: { type: DataTypes.STRING(140), allowNull: false, unique: 'product_slug' },
+    metaTitle: { type: DataTypes.STRING(70), allowNull: false, defaultValue: '' },
+    metaDescription: { type: DataTypes.STRING(160), allowNull: false, defaultValue: '' },
     description: { type: DataTypes.TEXT, allowNull: false },
     price: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
     compareAtPrice: { type: DataTypes.INTEGER.UNSIGNED },
@@ -59,6 +61,12 @@ const OrderItem = sequelize.define('orderItem', {
     quantity: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
 }, { timestamps: false });
 
+const ContactMessage = sequelize.define('contactMessage', {
+    name: { type: DataTypes.STRING(100), allowNull: false },
+    email: { type: DataTypes.STRING(150), allowNull: false },
+    message: { type: DataTypes.TEXT, allowNull: false },
+}, { indexes: [{ fields: ['created_at'] }] });
+
 Category.hasMany(Product, { foreignKey: { name: 'categoryId', allowNull: false }, onDelete: 'RESTRICT' });
 Product.belongsTo(Category, { foreignKey: { name: 'categoryId', allowNull: false }, onDelete: 'RESTRICT' });
 Order.hasMany(OrderItem, { as: 'items', foreignKey: { name: 'orderId', allowNull: false }, onDelete: 'CASCADE' });
@@ -72,4 +80,4 @@ const Setting = sequelize.define('setting', {
 
 const THEME_COLORS = ['pine', 'ocean', 'plum', 'clay', 'graphite'];
 
-module.exports = { sequelize, Category, Product, Order, OrderItem, Setting, ORDER_STATUSES, THEME_COLORS };
+module.exports = { sequelize, Category, Product, Order, OrderItem, ContactMessage, Setting, ORDER_STATUSES, THEME_COLORS };
