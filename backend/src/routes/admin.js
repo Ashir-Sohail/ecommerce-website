@@ -5,8 +5,8 @@ const { Router } = require('express');
 const { rateLimit } = require('express-rate-limit');
 const multer = require('multer');
 const { Op } = require('sequelize');
-const { sequelize, Category, Product, Order, OrderItem, Setting, ORDER_STATUSES, THEME_COLORS } = require('../models');
-const { login, requireAdmin } = require('../auth');
+const { sequelize, Category, Product, Order, OrderItem, ContactMessage, Setting, ORDER_STATUSES, THEME_COLORS } = require('../models');
+const { login, requireAdmin, getProfile, updateProfile } = require('../auth');
 const { fail, text, int, imageUrl, slugify } = require('../validate');
 
 const router = Router();
@@ -16,9 +16,17 @@ router.post('/login', rateLimit({
     limit: 10,
     skipSuccessfulRequests: true,
     message: { message: 'Too many attempts. Wait 15 minutes and try again.' },
-}), (req, res) => res.json({ token: login(req.body?.username, req.body?.password) }));
+}), async (req, res) => res.json({ token: await login(req.body?.username, req.body?.password) }));
 
 router.use(requireAdmin);
+
+router.get('/profile', async (req, res) => res.json(await getProfile()));
+router.put('/profile', async (req, res) => {
+    const username = text(req.body?.username, 'Username', { min: 2, max: 80 });
+    const currentPassword = text(req.body?.currentPassword, 'Current password', { max: 128 });
+    const password = req.body?.newPassword ? text(req.body.newPassword, 'New password', { min: 8, max: 128 }) : '';
+    res.json(await updateProfile({ currentPassword, username, password }));
+});
 
 const findOr404 = async (Model, id, options) => (await Model.findByPk(int(id, 'Id', { min: 1 }), options)) || fail('Not found', 404);
 
@@ -38,6 +46,14 @@ router.get('/stats', async (req, res) => {
         Order.sum('total', { where: { status: 'delivered' } }),
     ]);
     res.json({ products, lowStock, orders, pending, revenue: revenue || 0 });
+});
+
+router.get('/messages', async (req, res) => {
+    res.json(await ContactMessage.findAll({
+        attributes: ['id', 'name', 'email', 'message', 'createdAt'],
+        order: [['createdAt', 'DESC'], ['id', 'DESC']],
+        limit: 250,
+    }));
 });
 
 router.put('/settings', async (req, res) => {
@@ -79,13 +95,17 @@ router.get('/products', async (req, res) => {
 });
 async function productData(body, currentId) {
     const name = text(body?.name, 'Name', { max: 120 });
+    const suppliedSlug = typeof body?.slug === 'string' ? body.slug.trim() : '';
+    const slug = await uniqueSlug(Product, suppliedSlug ? text(suppliedSlug, 'URL slug', { max: 90 }) : name, currentId);
     const price = int(body.price, 'Price', { min: 1 });
     const compare = body.compareAtPrice ? int(body.compareAtPrice, 'Original price', { min: 1 }) : null;
     if (compare && compare <= price) fail('Original price must be higher than the price');
     const category = await findOr404(Category, body.categoryId);
     return {
         name,
-        slug: await uniqueSlug(Product, name, currentId),
+        slug,
+        metaTitle: body.metaTitle ? text(body.metaTitle, 'SEO title', { max: 70 }) : '',
+        metaDescription: body.metaDescription ? text(body.metaDescription, 'SEO description', { max: 160 }) : '',
         description: text(body.description, 'Description', { max: 3000 }),
         price,
         compareAtPrice: compare,

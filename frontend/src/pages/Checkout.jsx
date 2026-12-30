@@ -38,17 +38,19 @@ export default function Checkout() {
     <section className="checkout">
       <form onSubmit={submit} className="form">
         <h1>Checkout</h1>
-        <label>Full name<input name="customerName" autoComplete="name" required minLength="2" maxLength="100" /></label>
+        <div className="two">
+          <label>Full name<input name="customerName" autoComplete="name" required minLength="2" maxLength="100" /></label>
+          <label>City<input name="city" autoComplete="address-level2" required minLength="2" maxLength="80" /></label>
+        </div>
         <div className="two">
           <label>Email<input name="email" type="email" autoComplete="email" required maxLength="150" /></label>
           <label>Phone<input name="phone" type="tel" autoComplete="tel" required minLength="7" maxLength="30" /></label>
         </div>
         <label>Delivery address<input name="address" autoComplete="street-address" required minLength="8" maxLength="300" /></label>
-        <label>City<input name="city" autoComplete="address-level2" required minLength="2" maxLength="80" /></label>
         <label>Delivery notes (optional)<textarea name="notes" rows="3" maxLength="500" /></label>
         <p className="hint">Payment is cash on delivery.</p>
         <ErrorNote>{error}</ErrorNote>
-        <button type="submit" className="button block" disabled={sending}>{sending ? 'Placing order…' : `Place order, ${money(cart.total)}`}</button>
+        <button type="submit" className="button checkout-submit" disabled={sending}>{sending ? 'Placing order…' : `Place order, ${money(cart.total)}`}</button>
       </form>
       <aside className="panel">
         <h2>Order summary</h2>

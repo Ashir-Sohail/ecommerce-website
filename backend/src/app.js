@@ -20,6 +20,7 @@ app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads'), { maxA
 app.get('/api', (req, res) => res.json({ success: true, message: 'Store API is running' }));
 app.use('/api', require('./routes/catalog'));
 app.use('/api/orders', require('./routes/orders'));
+app.use('/api/contact', require('./routes/contact'));
 app.use('/api/admin', require('./routes/admin'));
 
 app.use('/api', (req, res) => res.status(404).json({ message: 'Not found' }));
