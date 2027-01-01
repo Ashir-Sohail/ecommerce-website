@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { ErrorNote, Loading } from '../components/ui'
-import { AlertTriangle, LayoutDashboard, LogOut, MessageSquare, Package, ShoppingBag, Store, Tags, UserRound } from 'lucide-react'
+import { AlertTriangle, FileText, LayoutDashboard, LogOut, MessageSquare, Package, ShoppingBag, Star, Store, Tags, UserRound, Users } from 'lucide-react'
+import { Customers, Reviews } from '../components/admin/Moderation'
+import Pages from '../components/admin/Pages'
 import { Badge } from '../components/shadcn/badge'
 import { Button } from '../components/shadcn/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/shadcn/card'
@@ -146,22 +148,28 @@ function ConfirmDeleteDialog({ item, kind, pending, error, onCancel, onConfirm }
 }
 
 function Orders({ call, onChange }) {
-  const [filter, setFilter] = useState({ status: '', page: 1 })
-  const { data, error, run } = useAdmin(`/admin/orders?status=${filter.status}&page=${filter.page}`, call)
+  const [filter, setFilter] = useState({ status: '', q: '', page: 1 })
+  const { data, error, run } = useAdmin(`/admin/orders?${new URLSearchParams(filter)}`, call)
   const move = async (order, status) => {
     if (status === 'cancelled' && !window.confirm(`Cancel ${order.orderNumber}? Stock will be returned.`)) return
     if (await run(() => call(`/admin/orders/${order.id}`, { method: 'PATCH', body: { status } }))) onChange()
   }
   return (
     <>
-      <NativeSelect aria-label="Filter by status" value={filter.status} onChange={(e) => setFilter({ status: e.target.value, page: 1 })}>
-        <NativeSelectOption value="">All orders</NativeSelectOption>
-        {Object.keys(STATUS_STYLES).map((s) => <NativeSelectOption key={s} value={s}>{s}</NativeSelectOption>)}
-      </NativeSelect>
+      <div className="flex flex-wrap items-center gap-3">
+        <NativeSelect aria-label="Filter by status" value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value, page: 1 })}>
+          <NativeSelectOption value="">All orders</NativeSelectOption>
+          {Object.keys(STATUS_STYLES).map((s) => <NativeSelectOption key={s} value={s}>{s}</NativeSelectOption>)}
+        </NativeSelect>
+        <form className="flex gap-2" role="search" onSubmit={(e) => { e.preventDefault(); setFilter({ ...filter, q: new FormData(e.target).get('q').trim(), page: 1 }) }}>
+          <Input name="q" type="search" aria-label="Search orders" placeholder="Order number, name, email, phone" maxLength={80} className="w-72" />
+          <Button type="submit" variant="outline">Search</Button>
+        </form>
+      </div>
       <ErrorNote>{error}</ErrorNote>
       <Card className="py-2">
         <CardContent className="px-2">
-          {!data ? <Loading /> : !data.items.length ? <Nothing>{filter.status ? 'No orders match this filter.' : 'No orders here yet.'}</Nothing> : (
+          {!data ? <Loading /> : !data.items.length ? <Nothing>{filter.status || filter.q ? 'No orders match.' : 'No orders here yet.'}</Nothing> : (
             <Table>
               <TableHeader>
                 <TableRow><TableHead>Order</TableHead><TableHead>Customer</TableHead><TableHead>Items</TableHead><TableHead>Total</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow>
@@ -244,8 +252,39 @@ function ImageField({ value, onChange, call }) {
   )
 }
 
-const BLANK_PRODUCT = { name: '', slug: '', metaTitle: '', metaDescription: '', description: '', price: '', compareAtPrice: '', stock: 0, categoryId: '', image: '', featured: false, active: true }
+const BLANK_PRODUCT = { name: '', slug: '', metaTitle: '', metaDescription: '', description: '', price: '', compareAtPrice: '', stock: 0, categoryId: '', image: '', images: [], featured: false, active: true }
 const BLANK_CATEGORY = { name: '', description: '', image: '' }
+
+function GalleryField({ value, onAdd, onRemove, call }) {
+  const [error, setError] = useState('')
+  async function upload(event) {
+    const input = event.target
+    const file = input.files[0]
+    if (!file) return
+    const body = new FormData()
+    body.append('image', file)
+    try { onAdd((await call('/admin/upload', { method: 'POST', body })).url); setError('') } catch (e) { setError(e.message) }
+    input.value = ''
+  }
+  return (
+    <>
+      <Field label="More photos (up to 6, shown on the product page)">
+        <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} disabled={value.length >= 6} />
+      </Field>
+      {value.length > 0 && (
+        <div className="flex flex-wrap gap-3">
+          {value.map((url, i) => (
+            <div key={url} className="flex flex-col items-center gap-1">
+              <img className="h-24 w-20 rounded-lg object-cover" src={url} alt={`Extra photo ${i + 1}`} />
+              <Button type="button" variant="ghost" size="sm" onClick={() => onRemove(url)}>Remove</Button>
+            </div>
+          ))}
+        </div>
+      )}
+      <ErrorNote>{error}</ErrorNote>
+    </>
+  )
+}
 
 function Editor({ kind, call, categories, onChange }) {
   const isProduct = kind === 'products'
@@ -307,6 +346,9 @@ function Editor({ kind, call, categories, onChange }) {
               </>
             )}
             <ImageField value={form.image} onChange={(image) => setForm((f) => ({ ...f, image }))} call={call} />
+            {isProduct && <GalleryField value={form.images || []} call={call}
+              onAdd={(url) => setForm((f) => ({ ...f, images: [...(f.images || []), url] }))}
+              onRemove={(url) => setForm((f) => ({ ...f, images: f.images.filter((u) => u !== url) }))} />}
             <ErrorNote>{error}</ErrorNote>
             <div className="flex gap-2">
               <Button type="submit">Save</Button>
@@ -391,6 +433,9 @@ const SECTIONS = [
   ['messages', 'Messages', MessageSquare],
   ['products', 'Products', Package],
   ['categories', 'Categories', Tags],
+  ['pages', 'Pages', FileText],
+  ['reviews', 'Reviews', Star],
+  ['customers', 'Customers', Users],
   ['profile', 'Admin profile', UserRound],
 ]
 
@@ -424,6 +469,26 @@ function ColorPicker({ call }) {
       <ErrorNote>{error}</ErrorNote>
     </SidebarGroup>
   )
+}
+
+function PagesSection({ call }) {
+  const { data, error, run } = useAdmin('/admin/pages', call)
+  return <Pages data={data} error={error} onSave={(page) => run(() => call(`/admin/pages/${page.slug}`, { method: 'PUT', body: page }))} />
+}
+
+function ReviewsSection({ call }) {
+  const { data, error, run } = useAdmin('/admin/reviews', call)
+  return <Reviews data={data} error={error} onDelete={(r) => run(() => call(`/admin/reviews/${r.id}`, { method: 'DELETE' }))} />
+}
+
+function CustomersSection({ call }) {
+  const { data, error, run } = useAdmin('/admin/customers', call)
+  const reset = async (customer) => {
+    let password = ''
+    await run(async () => { password = (await call(`/admin/customers/${customer.id}/password`, { method: 'POST' })).password })
+    return password
+  }
+  return <Customers data={data} error={error} onReset={reset} />
 }
 
 function Profile({ call }) {
@@ -539,6 +604,9 @@ function Dashboard({ call, signOut }) {
             {section === 'orders' && <Orders call={call} onChange={reload} />}
             {section === 'messages' && <Messages call={call} />}
             {(section === 'products' || section === 'categories') && <Editor kind={section} call={call} categories={categories.data || []} onChange={reload} />}
+            {section === 'pages' && <PagesSection call={call} />}
+            {section === 'reviews' && <ReviewsSection call={call} />}
+            {section === 'customers' && <CustomersSection call={call} />}
             {section === 'profile' && <Profile call={call} />}
           </div>
         </SidebarInset>

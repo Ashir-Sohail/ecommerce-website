@@ -5,14 +5,23 @@ import '@fontsource-variable/bodoni-moda'
 import '@fontsource-variable/figtree'
 import './index.css'
 import App from './App.jsx'
+import { AccountProvider } from './account.jsx'
 import { CartProvider } from './cart.jsx'
+import { ToastProvider } from './toast.jsx'
+import { WishlistProvider } from './wishlist.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
-      <CartProvider>
-        <App />
-      </CartProvider>
+      <ToastProvider>
+        <AccountProvider>
+          <WishlistProvider>
+            <CartProvider>
+              <App />
+            </CartProvider>
+          </WishlistProvider>
+        </AccountProvider>
+      </ToastProvider>
     </BrowserRouter>
   </StrictMode>,
 )

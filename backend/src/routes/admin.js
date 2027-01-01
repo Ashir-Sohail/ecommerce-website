@@ -5,9 +5,11 @@ const { Router } = require('express');
 const { rateLimit } = require('express-rate-limit');
 const multer = require('multer');
 const { Op } = require('sequelize');
-const { sequelize, Category, Product, Order, OrderItem, ContactMessage, Setting, ORDER_STATUSES, THEME_COLORS } = require('../models');
+const { Category, Product, Order, ContactMessage, Setting, Customer, Session, Review, Page, ORDER_STATUSES, THEME_COLORS, PAGES } = require('../models');
 const { login, requireAdmin, getProfile, updateProfile } = require('../auth');
 const { fail, text, int, imageUrl, slugify } = require('../validate');
+const { NEXT, withItems, changeStatus } = require('../orderService');
+const { hashPassword } = require('../password');
 
 const router = Router();
 
@@ -63,6 +65,49 @@ router.put('/settings', async (req, res) => {
     res.json({ themeColor });
 });
 
+// Information pages (About us, FAQs, Refund policy)
+const pageView = (slug, page) => ({
+    slug,
+    kind: PAGES[slug].kind,
+    title: page?.title || PAGES[slug].title,
+    body: page?.body || '',
+    items: page?.items || [],
+    published: page?.published || false,
+});
+
+router.get('/pages', async (req, res) => {
+    const saved = await Page.findAll();
+    res.json(Object.keys(PAGES).map((slug) => pageView(slug, saved.find((page) => page.slug === slug))));
+});
+
+function pageData(body, kind) {
+    const published = body?.published === true;
+    const data = { title: text(body?.title, 'Title', { max: 100 }), body: '', items: [], published };
+    if (kind === 'faq') {
+        if (!Array.isArray(body.items) || body.items.length > 30) fail('Add up to 30 questions');
+        data.items = body.items.map((item, i) => ({
+            question: text(item?.question, `Question ${i + 1}`, { max: 200 }),
+            answer: text(item?.answer, `Answer ${i + 1}`, { max: 1000 }),
+        }));
+    } else if (body.body) {
+        data.body = text(body.body, 'Text', { min: 0, max: 10000 });
+    }
+    if (published) {
+        const content = [data.title, data.body, ...data.items.flatMap((i) => [i.question, i.answer])];
+        if (!data.body && !data.items.length) fail('Write something before publishing');
+        // Starter outlines mark missing facts as [like this].
+        if (content.some((value) => /\[[^\]\n]*\]/.test(value))) fail('Replace the text in [square brackets] before publishing');
+    }
+    return data;
+}
+
+router.put('/pages/:slug', async (req, res) => {
+    const { slug } = req.params;
+    if (!Object.hasOwn(PAGES, slug)) fail('Page not found', 404);
+    const [page] = await Page.upsert({ slug, ...pageData(req.body, PAGES[slug].kind) });
+    res.json(pageView(slug, page));
+});
+
 // Categories
 async function categoryData(body, currentId) {
     const name = text(body?.name, 'Name', { max: 80 });
@@ -93,6 +138,11 @@ router.delete('/categories/:id', async (req, res) => {
 router.get('/products', async (req, res) => {
     res.json(await Product.findAll({ include: Category, order: [['createdAt', 'DESC'], ['id', 'DESC']], limit: 500 }));
 });
+const galleryUrls = (value) => {
+    if (value === undefined || value === null) return [];
+    if (!Array.isArray(value) || value.length > 6) fail('Add up to 6 gallery images');
+    return value.map(imageUrl).filter(Boolean);
+};
 async function productData(body, currentId) {
     const name = text(body?.name, 'Name', { max: 120 });
     const suppliedSlug = typeof body?.slug === 'string' ? body.slug.trim() : '';
@@ -111,6 +161,7 @@ async function productData(body, currentId) {
         compareAtPrice: compare,
         stock: int(body.stock, 'Stock', { max: 100000 }),
         image: imageUrl(body.image),
+        images: galleryUrls(body.images),
         categoryId: category.id,
         featured: Boolean(body.featured),
         active: body.active !== false,
@@ -147,18 +198,15 @@ router.post('/upload', upload.single('image'), async (req, res) => {
 });
 
 // Orders
-const NEXT = {
-    pending: ['confirmed', 'cancelled'],
-    confirmed: ['shipped', 'cancelled'],
-    shipped: ['delivered'],
-    delivered: [],
-    cancelled: [],
-};
 const orderView = (order) => ({ ...order.toJSON(), nextStatuses: NEXT[order.status] });
-const withItems = [{ model: OrderItem, as: 'items' }];
 
 router.get('/orders', async (req, res) => {
     const where = ORDER_STATUSES.includes(req.query.status) ? { status: req.query.status } : {};
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    if (q) {
+        const like = { [Op.like]: `%${q.replace(/[\\%_]/g, '\\$&')}%` };
+        where[Op.or] = [{ orderNumber: like }, { customerName: like }, { email: like }, { phone: like }];
+    }
     const page = Math.min(Math.max(parseInt(req.query.page, 10) || 1, 1), 10000);
     const limit = 20;
     const { rows, count } = await Order.findAndCountAll({
@@ -174,20 +222,39 @@ router.get('/orders', async (req, res) => {
 
 router.patch('/orders/:id', async (req, res) => {
     const id = int(req.params.id, 'Id', { min: 1 });
-    const status = req.body?.status;
-    await sequelize.transaction(async (transaction) => {
-        const order = await Order.findByPk(id, { lock: transaction.LOCK.UPDATE, transaction });
-        if (!order) fail('Order not found', 404);
-        if (!NEXT[order.status].includes(status)) fail(`A ${order.status} order cannot become ${status}`, 409);
-        if (status === 'cancelled') {
-            const items = await OrderItem.findAll({ where: { orderId: id }, order: [['productId', 'ASC']], transaction });
-            for (const item of items.filter((i) => i.productId)) {
-                await Product.increment('stock', { by: item.quantity, where: { id: item.productId }, transaction });
-            }
-        }
-        await order.update({ status }, { transaction });
-    });
+    await changeStatus({ id }, req.body?.status);
     res.json(orderView(await Order.findByPk(id, { include: withItems })));
+});
+
+// Customers. With no email service, a forgotten password is reset here.
+router.get('/customers', async (req, res) => {
+    const customers = await Customer.findAll({
+        attributes: ['id', 'name', 'email', 'phone', 'city', 'createdAt'],
+        order: [['createdAt', 'DESC'], ['id', 'DESC']],
+        limit: 250,
+    });
+    res.json(customers);
+});
+
+router.post('/customers/:id/password', async (req, res) => {
+    const customer = await findOr404(Customer, req.params.id);
+    const password = crypto.randomBytes(9).toString('base64url');
+    await customer.update({ passwordHash: await hashPassword(password) });
+    await Session.destroy({ where: { customerId: customer.id } });
+    res.json({ password }); // shown once to the admin; only the hash is stored
+});
+
+// Reviews
+router.get('/reviews', async (req, res) => {
+    res.json(await Review.findAll({
+        include: [{ model: Product, attributes: ['name', 'slug'] }, { model: Customer, attributes: ['name', 'email'] }],
+        order: [['createdAt', 'DESC'], ['id', 'DESC']],
+        limit: 250,
+    }));
+});
+router.delete('/reviews/:id', async (req, res) => {
+    await (await findOr404(Review, req.params.id)).destroy();
+    res.status(204).end();
 });
 
 module.exports = router;

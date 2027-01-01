@@ -4,6 +4,8 @@ const { rateLimit } = require('express-rate-limit');
 const { sequelize, Product, Order, OrderItem } = require('../models');
 const { fail, text, int, email } = require('../validate');
 const config = require('../config');
+const { publicOrder } = require('../orderService');
+const { loadCustomer } = require('../customerAuth');
 
 const router = Router();
 
@@ -15,19 +17,7 @@ const limiter = (limit) => rateLimit({
     message: { message: 'Too many attempts. Wait a few minutes and try again.' },
 });
 
-const publicOrder = (order) => ({
-    orderNumber: order.orderNumber,
-    status: order.status,
-    paymentMethod: order.paymentMethod,
-    subtotal: order.subtotal,
-    shipping: order.shipping,
-    total: order.total,
-    createdAt: order.createdAt,
-    city: order.city,
-    items: order.items.map(({ name, price, quantity }) => ({ name, price, quantity })),
-});
-
-router.post('/', limiter(20), async (req, res) => {
+router.post('/', limiter(20), loadCustomer, async (req, res) => {
     const body = req.body || {};
     const customer = {
         customerName: text(body.customerName, 'Name', { min: 2, max: 100 }),
@@ -69,8 +59,14 @@ router.post('/', limiter(20), async (req, res) => {
         }
 
         const shipping = subtotal >= config.freeShippingFrom ? 0 : config.shippingFee;
+        // Remember delivery details for next time, only if the signed-in customer asked.
+        if (req.customer && body.saveDetails) {
+            const { phone, address, city } = customer;
+            await req.customer.update({ phone, address, city }, { transaction });
+        }
         return Order.create({
             ...customer,
+            customerId: req.customer?.id || null,
             orderNumber: `CL-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
             subtotal,
             shipping,

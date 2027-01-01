@@ -1,59 +1,62 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { ShoppingBag } from 'lucide-react'
 import { useCart } from '../cart'
 import { money } from '../config'
-import { Quantity } from './ui'
+import { CloseButton, DeliveryProgress, Dialog, Quantity } from './ui'
+
+export function CartLines({ onNavigate, children }) {
+  const { items, setQuantity, remove } = useCart()
+  return (
+    <ul className="lines">
+      {items.map((item) => (
+        <li key={item.id}>
+          <img src={item.image || '/favicon.svg'} alt="" width="84" height="105" />
+          <div>
+            <div className="row between nowrap">
+              <Link to={`/product/${item.slug}`} onClick={onNavigate}>{item.name}</Link>
+              <strong>{money(item.price * item.quantity)}</strong>
+            </div>
+            <span className="hint">{money(item.price)} each</span>
+            <div className="row">
+              <Quantity label={item.name} value={item.quantity} max={Math.min(item.stock, 20)} onChange={(q) => setQuantity(item.id, q)} />
+              <button type="button" className="link" onClick={() => remove(item.id)}>Remove</button>
+              {children?.(item)}
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 export default function CartDrawer() {
-  const { items, open, setOpen, setQuantity, remove, subtotal, settings, refresh } = useCart()
-  const ref = useRef(null)
+  const { items, count, open, setOpen, subtotal, settings, refresh } = useCart()
+  const close = () => setOpen(false)
+  useEffect(() => { if (open) refresh().catch(() => {}) }, [open, refresh])
 
-  // A native modal dialog traps focus and closes on Escape.
-  useEffect(() => {
-    const dialog = ref.current
-    if (open && !dialog.open) { dialog.showModal(); refresh().catch(() => {}) }
-    if (!open && dialog.open) dialog.close()
-  }, [open, refresh])
-
-  const remaining = settings.freeShippingFrom - subtotal
   return (
-    <dialog ref={ref} className="drawer" aria-label="Your cart" onClose={() => setOpen(false)}
-      onClick={(e) => e.target === ref.current && setOpen(false)}>
+    <Dialog open={open} onClose={close} className="drawer" label="Your cart">
       <div className="drawer-body">
-        <header>
-          <h2>Your cart</h2>
-          <button type="button" className="link" onClick={() => setOpen(false)}>Close</button>
-        </header>
+        <header><h2>Your cart {count > 0 && <small>{count} {count === 1 ? 'item' : 'items'}</small>}</h2><CloseButton onClick={close} /></header>
         {!items.length ? (
           <div className="state">
-            <p>Nothing here yet.</p>
-            <Link className="button" to="/shop" onClick={() => setOpen(false)}>Browse the shop</Link>
+            <ShoppingBag size={34} strokeWidth={1.2} aria-hidden="true" />
+            <p>Your cart is empty.</p>
+            <Link className="button" to="/shop" onClick={close}>Browse the shop</Link>
           </div>
         ) : (
           <>
-            <ul className="lines">
-              {items.map((item) => (
-                <li key={item.id}>
-                  <img src={item.image || '/favicon.svg'} alt="" width="72" height="90" />
-                  <div>
-                    <Link to={`/product/${item.slug}`} onClick={() => setOpen(false)}>{item.name}</Link>
-                    <span>{money(item.price)}</span>
-                    <div className="row">
-                      <Quantity label={item.name} value={item.quantity} max={Math.min(item.stock, 20)} onChange={(q) => setQuantity(item.id, q)} />
-                      <button type="button" className="link" onClick={() => remove(item.id)}>Remove</button>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <DeliveryProgress subtotal={subtotal} freeShippingFrom={settings.freeShippingFrom} />
+            <CartLines onNavigate={close} />
             <footer>
-              <p className="hint">{remaining > 0 ? `Add ${money(remaining)} more for free delivery.` : 'Delivery is free on this order.'}</p>
               <p className="row between"><span>Subtotal</span><strong>{money(subtotal)}</strong></p>
-              <Link className="button block" to="/checkout" onClick={() => setOpen(false)}>Check out</Link>
+              <Link className="button block" to="/checkout" onClick={close}>Check out</Link>
+              <Link className="button ghost block" to="/cart" onClick={close}>View cart</Link>
             </footer>
           </>
         )}
       </div>
-    </dialog>
+    </Dialog>
   )
 }

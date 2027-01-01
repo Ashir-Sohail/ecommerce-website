@@ -4,6 +4,7 @@
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @import 'tw-animate-css';
 @source './Admin.jsx';
+@source '../components/admin';
 @source '../components/shadcn';
 
 .admin-confirm-dialog { width: min(100% - 2rem, 28rem); max-width: none; margin: auto; padding: 1.5rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); color: var(--ink); box-shadow: 0 24px 80px rgb(0 0 0 / .2); }

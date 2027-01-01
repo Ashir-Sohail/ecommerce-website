@@ -6,6 +6,10 @@ import Shop from './pages/Shop'
 import Product from './pages/Product'
 import Checkout from './pages/Checkout'
 import { Placed, Track } from './pages/Orders'
+import Cart from './pages/Cart'
+import Account from './pages/Account'
+import Wishlist from './pages/Wishlist'
+import Info from './pages/Info'
 import { Empty, Loading } from './components/ui'
 
 // Shoppers never download the admin code.
@@ -22,10 +26,16 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="shop" element={<Shop />} />
         <Route path="product/:slug" element={<Product />} />
+        <Route path="cart" element={<Cart />} />
         <Route path="checkout" element={<Checkout />} />
+        <Route path="account" element={<Account />} />
+        <Route path="account/:section" element={<Account />} />
+        <Route path="wishlist" element={<Wishlist />} />
         <Route path="order-placed" element={<Placed />} />
         <Route path="track" element={<Track />} />
-        <Route path="*" element={<Empty title="This page does not exist" action="Go to the shop" />} />
+        {/* About us, FAQs and the refund policy, written in the admin. */}
+        <Route path=":slug" element={<Info />} />
+        <Route path="*" element={<div className="wrap page"><Empty title="This page does not exist" action="Go to the shop" /></div>} />
       </Route>
     </Routes>
   )

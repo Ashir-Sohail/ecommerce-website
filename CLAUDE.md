@@ -18,16 +18,25 @@ There is no automated test suite (no `npm test`). Verify API changes by running 
       server.js            startup: connect, sync, optional seed, listen
       src/app.js           middleware and error handler
       src/config.js        all environment variables
-      src/models.js        Category, Product, Order, OrderItem
+      src/models.js        Category, Product, Order, OrderItem, Customer, Session, Review,
+                           WishlistItem, ContactMessage, Setting, Page
+      src/migrate.js       adds columns that sync() cannot
       src/auth.js          admin token
+      src/customerAuth.js  customer sessions (HttpOnly cookie, stored in the database)
+      src/password.js      scrypt hashing for admin and customers
+      src/orderService.js  status changes, restocking, public order view
+      src/productQueries.js  category include and review ratings
       src/validate.js      input checks, HttpError, slugify
-      src/routes/          catalog.js (public), orders.js (checkout, tracking), admin.js
+      src/routes/          catalog.js (public), orders.js (checkout, tracking), account.js,
+                           reviews.js, contact.js, admin.js
       src/seed.js          demo data, only when there are no categories
     frontend/src/
       config.js            store name and currency
       api.js               fetch wrapper and useApi hook
       cart.jsx             cart context (localStorage)
-      pages/  components/
+      account.jsx          signed-in customer context
+      wishlist.jsx         wishlist (localStorage for visitors, server when signed in)
+      pages/  components/  (components/admin holds admin-only sections)
       index.css            all styles; theme variables at the top
 
 The backend code is in `backend/src/`. The folders `backend/{config,controllers,middleware,models,routes}` are empty; do not add code there unless we decide to restructure.
@@ -37,6 +46,8 @@ The backend code is in `backend/src/`. The folders `backend/{config,controllers,
 - Shop and admin login: plain CSS in `index.css` (inside `@layer base`).
 - Admin dashboard: Tailwind v4 and shadcn components (`src/components/shadcn/`, JSX), configured in `pages/admin.css`. No global preflight.
 - Do not give shop CSS classes names that Tailwind also uses (`grid`, `flex`, `hidden`), because they collide.
+- New admin files that use Tailwind classes must be under an `@source` path in `pages/admin.css`.
+- Icons come from `lucide-react`. Pop-ups and drawers use the `Dialog` component in `components/ui.jsx`.
 
 ## Rules
 
@@ -48,7 +59,11 @@ The backend code is in `backend/src/`. The folders `backend/{config,controllers,
 - Validate input with `src/validate.js`; report errors with `fail(message, status)`.
 - Admin routes go below `router.use(requireAdmin)` in `admin.js`.
 - Tracking needs order number and email. Public order responses must not include email, phone or address.
+- Orders belong to an account only if placed while signed in. Never link them by email: emails are not verified.
+- Customers can cancel only pending orders. Change order status only through `changeStatus` in `orderService.js`.
+- Reviews need a delivered order containing the product; one per customer per product.
 - The frontend calls `/api` and `/uploads` on its own origin (Vite proxy in development, nginx in production).
+- About us, FAQs and the refund policy are `Page` rows edited in the admin. The fixed list is `PAGES` in `models.js`; add a line there to add a page. They are hidden until published, stored as plain text (never HTML), and cannot be published while they contain [bracketed] blanks.
 - Colours come from the CSS variables in `index.css`, for both light and dark themes.
 
 ## Environment
@@ -59,10 +74,11 @@ Optional: `SHIPPING_FEE`, `FREE_SHIPPING_FROM` (must also be added to the compos
 
 ## Gotchas
 
-- `sequelize.sync()` creates missing tables but never alters existing ones. A model change needs a migration (none set up) or a database reset.
+- `sequelize.sync()` creates missing tables but never alters existing ones. Add new columns to `COLUMNS` in `migrate.js`. Do not declare a model index on a migrated column: `sync()` runs first and would fail.
+- Product ratings are calculated from the `reviews` table, not stored.
 - Changing MySQL passwords in `.env` does not update an existing volume.
 - Admin tokens are signed with a random key per process, so a backend restart signs admins out.
 
 ## Not built yet
 
-Online payment, email/SMS notifications, customer accounts, migrations, HTTPS.
+Online payment, email/SMS notifications, email verification, self-service password reset (the admin issues a temporary password), coupons, product variants, full migration tooling, HTTPS.

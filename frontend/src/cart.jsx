@@ -31,14 +31,14 @@ export function CartProvider({ children }) {
   useEffect(() => { refresh().catch(() => {}) }, [refresh])
 
   const value = useMemo(() => {
-    const add = (product, quantity = 1) => {
+    const add = (product, quantity = 1, { show = true } = {}) => {
       const { id, name, slug, price, image, stock } = product
       setItems((current) => {
         const existing = current.find((i) => i.id === id)
         if (!existing) return [...current, { id, name, slug, price, image, stock, quantity: Math.min(quantity, limit(product)) }]
         return current.map((i) => (i.id === id ? { ...i, stock, quantity: Math.min(i.quantity + quantity, limit(product)) } : i))
       })
-      setOpen(true)
+      if (show) setOpen(true)
     }
     const setQuantity = (id, quantity) => setItems((current) =>
       current.map((i) => (i.id === id ? { ...i, quantity: Math.max(1, Math.min(quantity, limit(i))) } : i)))
